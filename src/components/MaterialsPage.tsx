@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { KnowledgeBaseRemoteDocument } from '../types/assistant';
 import { AppPage } from '../types/navigation';
+import { apiUrl, parseApiResponse } from '../utils/api';
 
 interface MaterialsPageProps {
   authToken?: string | null;
@@ -52,15 +53,28 @@ export function MaterialsPage({ authToken, onNavigate }: MaterialsPageProps) {
       const headers: HeadersInit = authToken
         ? { Authorization: `Bearer ${authToken}` }
         : {};
-      const res = await fetch('/api/documents', { headers });
-      const data = (await res.json()) as {
+      const res = await fetch(apiUrl('/api/documents'), {
+        headers,
+        credentials: 'include',
+      });
+      const result = await parseApiResponse<{
         configured?: boolean;
         documents?: KnowledgeBaseRemoteDocument[];
         error?: string;
-      };
+      }>(res);
+
+      if (!result.ok && !result.data) {
+        setDocsError(
+          result.errorMessage || 'Unable to load uploaded study documents right now.'
+        );
+        setRemoteDocs([]);
+        return;
+      }
+
+      const data = result.data || {};
       setRemoteConfigured(Boolean(data.configured));
-      if (data.error) {
-        setDocsError(data.error);
+      if (data.error || (!result.ok && result.errorMessage)) {
+        setDocsError(data.error || result.errorMessage);
       }
       setRemoteDocs(Array.isArray(data.documents) ? data.documents : []);
     } catch {
@@ -105,7 +119,9 @@ export function MaterialsPage({ authToken, onNavigate }: MaterialsPageProps) {
     formData.append('file', file);
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/documents/upload', true);
+    xhr.open('POST', apiUrl('/api/documents/upload'), true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     if (authToken) {
       xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
     }
@@ -117,14 +133,14 @@ export function MaterialsPage({ authToken, onNavigate }: MaterialsPageProps) {
     };
 
     xhr.onload = () => {
-      let parsed: { message?: string; error?: string; name?: string; size?: number } = {};
+      let parsed: { message?: string; error?: string; name?: string; size?: number } | null = null;
       try {
         parsed = JSON.parse(xhr.responseText || '{}');
       } catch {
-        // Handled below
+        parsed = null;
       }
 
-      if (xhr.status >= 200 && xhr.status < 300) {
+      if (xhr.status >= 200 && xhr.status < 300 && parsed) {
         setUploadState({
           status: 'success',
           fileName: parsed.name || file.name,
@@ -134,12 +150,18 @@ export function MaterialsPage({ authToken, onNavigate }: MaterialsPageProps) {
         });
         void loadDocuments();
       } else {
+        const rawText = (xhr.responseText || '').trim();
+        const isHtml = rawText.startsWith('<');
+        const fallbackError =
+          !isHtml && rawText
+            ? rawText.slice(0, 180)
+            : `Failed to upload file (HTTP ${xhr.status}). Please try again.`;
         setUploadState({
           status: 'error',
           fileName: file.name,
           fileSize: file.size,
           progress: 0,
-          message: parsed.error || 'Failed to upload file. Please try again.',
+          message: parsed?.error || fallbackError,
         });
       }
     };
@@ -150,7 +172,7 @@ export function MaterialsPage({ authToken, onNavigate }: MaterialsPageProps) {
         fileName: file.name,
         fileSize: file.size,
         progress: 0,
-        message: 'Network error occurred while uploading the PDF.',
+        message: 'Unable to reach the upload server. Please check your connection and try again.',
       });
     };
 

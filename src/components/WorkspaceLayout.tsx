@@ -97,8 +97,8 @@ export function WorkspaceLayout({
       <div className="space-y-2 border-t border-[#E8E6F5] pt-4">
         {user && (
           <div className="rounded-xl bg-[#FAF9FF] px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-[#64748B]">Signed in as</p>
             <p className="truncate text-xs font-semibold text-[#111836]">{user.name}</p>
-            <p className="truncate text-[11px] text-[#64748B]">{user.email}</p>
           </div>
         )}
         <button
@@ -116,10 +116,10 @@ export function WorkspaceLayout({
               setSidebarOpen(false);
               onLogout();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm font-medium text-[#991B1B] transition hover:bg-[#FEF2F2] whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm font-medium text-[#475569] transition hover:bg-[#F3F1FC] hover:text-[#111836] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
-            <span>Log Out</span>
+            <span>Change Name</span>
           </button>
         )}
       </div>

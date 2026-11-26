@@ -19,8 +19,10 @@ import {
   StudyPreferences,
 } from './types/assistant';
 import { AppPage } from './types/navigation';
+import { apiUrl, parseApiResponse } from './utils/api';
 
 const HASH_TO_PAGE: Record<string, AppPage> = {
+  '#/welcome': 'auth',
   '#/login': 'auth',
   '#/dashboard': 'dashboard',
   '#/assistant': 'assistant',
@@ -30,7 +32,7 @@ const HASH_TO_PAGE: Record<string, AppPage> = {
 
 const PAGE_TO_HASH: Record<AppPage, string> = {
   landing: '',
-  auth: '#/login',
+  auth: '#/welcome',
   dashboard: '#/dashboard',
   assistant: '#/assistant',
   materials: '#/materials',
@@ -94,12 +96,8 @@ export default function App() {
   });
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authNotice, setAuthNotice] = useState<string | null>(() => {
-    const initial = getInitialPage();
-    return isProtectedPage(initial)
-      ? 'Sign in or create an account to open your study workspace.'
-      : null;
-  });
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const [assistantConfig, setAssistantConfig] = useState<AssistantConfigState>({
     mode: 'loading',
@@ -114,11 +112,48 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/config')
-      .then((res) => res.json())
-      .then((data: AssistantConfigState) => {
-        if (active && data && data.mode) {
-          setAssistantConfig(data);
+    const initialPage = getInitialPage();
+
+    fetch(apiUrl('/api/auth/me'), { credentials: 'include' })
+      .then((res) => parseApiResponse<{ token?: string; user?: AuthUser }>(res))
+      .then((result) => {
+        if (!active) return;
+        if (result.ok && result.data?.token && result.data?.user) {
+          setAuthToken(result.data.token);
+          setAuthUser(result.data.user);
+          setAuthNotice(null);
+          if (isProtectedPage(initialPage)) {
+            setPendingPage(null);
+            setCurrentPage(initialPage);
+          } else if (initialPage === 'auth') {
+            setPendingPage(null);
+            setCurrentPage('dashboard');
+          }
+        }
+      })
+      .catch(() => {
+        // Unauthenticated or unreachable session endpoint
+      })
+      .finally(() => {
+        if (active) {
+          setAuthChecking(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl('/api/config'), { credentials: 'include' })
+      .then((res) => parseApiResponse<AssistantConfigState>(res))
+      .then((result) => {
+        if (active && result.ok && result.data && result.data.mode) {
+          setAssistantConfig(result.data);
+        } else if (active) {
+          setAssistantConfig({ mode: 'unconfigured' });
         }
       })
       .catch(() => {
@@ -148,7 +183,7 @@ export default function App() {
     (page: AppPage) => {
       if (isProtectedPage(page) && !authToken) {
         setPendingPage(page);
-        setAuthNotice('Sign in or create an account to open your study workspace.');
+        setAuthNotice(null);
         setCurrentPage('auth');
         pushHashForPage('auth');
         return;
@@ -166,7 +201,7 @@ export default function App() {
       if (next) {
         if (isProtectedPage(next) && !authToken) {
           setPendingPage(next);
-          setAuthNotice('Sign in or create an account to open your study workspace.');
+          setAuthNotice(null);
           setCurrentPage('auth');
         } else {
           setCurrentPage(next);
@@ -202,19 +237,21 @@ export default function App() {
     setConversationId('');
     setErrorMessage(null);
     setPendingPage(null);
-    setAuthNotice('You have been logged out. Sign in again anytime.');
+    setAuthNotice(null);
     setCurrentPage('auth');
     pushHashForPage('auth');
 
-    if (activeToken) {
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${activeToken}` },
-        });
-      } catch {
-        // Session cleared locally
-      }
+    try {
+      await fetch(apiUrl('/api/auth/logout'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
+      });
+    } catch {
+      // Session cleared locally
     }
   }, [authToken, pushHashForPage]);
 
@@ -239,10 +276,12 @@ export default function App() {
       abortControllerRef.current = controller;
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch(apiUrl('/api/chat'), {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           },
           signal: controller.signal,
@@ -256,13 +295,10 @@ export default function App() {
         const contentType = res.headers.get('content-type') || '';
 
         if (!res.ok) {
-          let errText = 'Unable to retrieve an answer right now. Please try again.';
-          try {
-            const errJson = (await res.json()) as { error?: string };
-            if (errJson?.error) errText = errJson.error;
-          } catch {
-            // Keep default message
-          }
+          const parsedErr = await parseApiResponse<unknown>(res);
+          const errText =
+            parsedErr.errorMessage ||
+            'Unable to retrieve an answer right now. Please try again.';
           setErrorMessage(errText);
           setMessages((prev) => [
             ...prev,
@@ -472,6 +508,16 @@ export default function App() {
 
   if (currentPage === 'landing') {
     return <LandingPage user={authUser} onNavigate={handleNavigate} />;
+  }
+
+  if (authChecking && (currentPage === 'auth' || isProtectedPage(currentPage))) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9FF] text-[#111836]">
+        <div className="rounded-2xl border border-[#E4E2F4] bg-white px-6 py-4 text-sm font-medium text-[#475569] shadow-xs">
+          Restoring your session...
+        </div>
+      </div>
+    );
   }
 
   if (currentPage === 'auth' || !authToken) {

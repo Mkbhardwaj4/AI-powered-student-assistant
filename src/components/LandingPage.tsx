@@ -9,6 +9,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
+import heroStudyImg from '../assets/images/hero_studymate_academic_1795335161767.jpg';
 import { AuthUser } from '../types/assistant';
 import { AppPage } from '../types/navigation';
 
@@ -97,17 +98,8 @@ export function LandingPage({ user, onNavigate }: LandingPageProps) {
             </a>
           </nav>
 
-          {/* Zone 3: Auth & Primary Action */}
+          {/* Zone 3: Primary Action */}
           <div className="flex items-center gap-3 shrink-0">
-            {!user && (
-              <button
-                type="button"
-                onClick={() => onNavigate('auth')}
-                className="hidden rounded-xl border border-[#DCD9F2] bg-white px-4 py-2 text-sm font-medium text-[#1E293B] transition hover:bg-[#F5F3FF] whitespace-nowrap shrink-0 sm:inline-flex cursor-pointer"
-              >
-                Log In
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onNavigate('dashboard')}
@@ -152,18 +144,6 @@ export function LandingPage({ user, onNavigate }: LandingPageProps) {
               >
                 About
               </a>
-              {!user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onNavigate('auth');
-                  }}
-                  className="mt-1 inline-flex w-full items-center justify-center rounded-xl border border-[#DCD9F2] bg-white px-5 py-2.5 text-sm font-medium text-[#1E293B] cursor-pointer"
-                >
-                  Log In
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -229,9 +209,8 @@ export function LandingPage({ user, onNavigate }: LandingPageProps) {
                 </div>
               ) : (
                 <img
-                  src="/src/assets/images/hero_studymate_academic_1795335161767.jpg"
+                  src={heroStudyImg}
                   alt="University library study desk with academic textbooks, handwritten lecture notes, and a laptop for AI-assisted studying"
-                  referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
                   className="h-full w-full rounded-xl object-cover"
                 />
